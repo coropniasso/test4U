@@ -1,0 +1,85 @@
+# このファイルを config.toml という名前で複製し、パスを自分の環境に合わせて書き換える。
+#   copy config.example.toml config.toml
+# パスの区切りは / で書く（Windows でも動き、TOML の \ のエスケープを避けられる）。
+# 相対パスは config.toml のあるフォルダ（このリポジトリ）を基準にする。
+
+[paths]
+# iPhone から届く録音。ここに置かれたファイルを毎日 6:00 / 12:00 / 18:00 に処理する。
+inbox       = "C:/Users/PC_User/iCloudDrive/myrec-test/inbox"
+# 文字起こしが終わった音声の移動先。[retention].audio_days 日後に削除する。
+processed   = "C:/Users/PC_User/iCloudDrive/myrec-test/processed"
+# 文字起こし（JSON）と議事録（Markdown）。iCloud Drive 上に置くと iPhone の「ファイル」アプリで読める。
+transcripts = "C:/Users/PC_User/iCloudDrive/myrec-test/transcripts"
+minutes     = "C:/Users/PC_User/iCloudDrive/myrec-test/minutes"
+# 以下は PC のローカルに置く（iCloud に同期させない）。
+work_dir    = "./data/work"
+state_file  = "./data/minutes_state.json"
+log_dir     = "./data/logs"
+
+[settings]
+# ファイル名 yyyyMMdd_HHmm_<形式>_<種類>.m4a の <形式> と <種類>（CLAUDE.md 4-2）。
+# 書式に従わないファイル名でも処理する（録音日時はファイルの更新日時から推定する）。
+formats = ["f2f", "call"]
+kinds   = ["teirei", "sagyou", "zatsudan"]
+
+[intake]
+extensions = [".m4a", ".wav", ".mp3", ".aac", ".mp4"]
+# 更新からこの分数が経っていないファイルは、iCloud の同期中とみなして次回に回す。
+min_age_minutes = 10
+# 同じファイルの処理がこの回数失敗したら自動では再試行しない（`uv run kijun minutes reset-failures` で再開）。
+max_attempts = 3
+worker_timeout_minutes = 180
+lock_stale_hours = 6
+
+[transcribe]
+model = "large-v3"
+device = "cuda"
+# VRAM が足りない場合は "int8_float16" にする。
+compute_type = "float16"
+language = "ja"
+vad_filter = true
+beam_size = 5
+condition_on_previous_text = false
+# プロジェクト名や人名など、正しく書き起こしてほしい語を並べる（例："〇〇プロジェクト、定例、告知文"）。
+initial_prompt = ""
+cpu_fallback = true
+merge_gap_sec = 1.0
+max_utterance_sec = 60.0
+
+[diarize]
+enabled = true
+# pyannote.audio 4.x の推奨は "pyannote/speaker-diarization-community-1"。使う場合はそのモデルページでも利用条件に同意する。
+model = "pyannote/speaker-diarization-3.1"
+device = "cuda"
+# 参加人数が毎回同じなら指定すると精度が上がる。0 は自動推定。
+num_speakers = 0
+
+[minutes]
+# "ollama"：PC 内の Qwen で要約する（文字起こしは PC の外に出ない）
+# "claude"：Claude API で要約する（文字起こしの文面が Anthropic に送られる。音声は送らない）
+provider = "ollama"
+chunk_minutes = 20
+overlap_minutes = 2
+include_transcript = true
+
+[minutes.ollama]
+base_url = "http://localhost:11434"
+# `ollama list` に出るタグに合わせる。
+model = "qwen3:14b"
+keep_alive = 0
+timeout_sec = 900
+# 20分の日本語の会話は概ね 8,000〜12,000 トークン。VRAM 12GB で溢れる場合は chunk_minutes を 15 に下げる。
+num_ctx = 16384
+temperature = 0.2
+think = "off"
+
+[minutes.claude]
+model = "claude-sonnet-5-5"
+max_tokens = 16000
+effort = "low"
+timeout_sec = 600
+
+[retention]
+audio_days = 30
+# true にすると定時実行のたびに期限切れの音声を削除する。false の間は削除対象をログに出すだけ。
+auto_purge = false
